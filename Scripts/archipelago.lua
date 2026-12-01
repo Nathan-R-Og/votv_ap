@@ -1,13 +1,3 @@
----@diagnostic disable: lowercase-global
----@diagnostic disable: undefined-global
----@diagnostic disable: undefined-field
-
-
---require "ItemManager"
---require "StaticObjectGetters"
---require "DatabaseInfo"
---require "ArchipelagoLists"
-
 local APClient = require("lua-apclientpp")
 
 require("locations")
@@ -18,7 +8,7 @@ require("utils")
 local game_name = "Voices of the Void"
 local items_handling = 7  -- receive everything
 local client_version = {0, 6, 7}
-local mod_version = {0, 7, 0}
+local mod_version = {0, 8, 0}
 local message_format = APClient.RenderFormat.TEXT
 ---@type APClient
 AP = nil
@@ -53,23 +43,27 @@ itemToProps = {
     ["Kerfur"] = {"kerfus", "kerfus_0", "kerfus_1", "kerfus_2"},
     ["Half Hook"] = {"hook", "hook_h"},  -- We need to disable the full hook and single hook as well
     ["Hook"] = {"hook", "hook_h"},
+    ["Shovel"] = {"shovel", "rake"}  -- The rake has the same functionality as the shovel
 }
 unlockGroups = {
     {group = "Kerfur", "Blue Kerfur", "Pink Kerfur", "Red Kerfur"}
 }
 
-function connect(_server, _slot, _password)
-    Server = _server
-    Slot = _slot
-    Password = _password
+function connect(server, slot, password)
+    Server = server
+    Slot = slot
+    Password = password
 
     function on_socket_connected()
         AddHint("Socket connected", HintType.Info)
     end
 
     function on_socket_error(msg)
+        print("Socket error:")
+        msg = string.toutf8(msg)
         print(msg)
         AddHint("Socket error: " .. tostring(msg), HintType.Error)
+        disconnect()
     end
 
     function on_socket_disconnected()
@@ -137,17 +131,9 @@ function connect(_server, _slot, _password)
         LockRecipes(recipes_datatable, SlotData.ItemNames)
         LockDoors(SlotData.ItemNames)
         CheckUnobtainableWorldItemLocations()
-        
-        -- Kill the breakers if any of them got locked and is active
-        for _, data in pairs(ITEM_TO_BREAKER) do
-            if LockedBreakers[data[1]] and power_control[data[5]] then
-                -- Calling the solar function doesn't play the solar event sound
-                power_control:solar()
-                break
-            end
-        end
 
         AP:StatusUpdate(APClient.ClientStatus.PLAYING)
+        -- AP:Sync()
     end
 
     function on_slot_refused(reasons)
@@ -172,7 +158,7 @@ function connect(_server, _slot, _password)
             elseif auto and not is_initial then
                 -- The only weird case is if the very first item is auto, but this gets handled a few lines below by CheckAutoItem
                 Save:AddSkipClaimedItem(name)
-                items_hint = items_hint .. name .. " from " .. AP:get_player_alias(item.player) .. "\n"
+                ItemsHint = ItemsHint .. name .. " from " .. AP:get_player_alias(item.player) .. "\n"
                 UpdateItemsHintType(auto.hint)
                 auto.run()
                 CheckShopAndControlsUnlock(name, true)
@@ -185,6 +171,17 @@ function connect(_server, _slot, _password)
         local laptop = FindFirstOf("ui_laptop_C")
         if laptop:IsValid() then
             laptop:genStore()
+        end
+
+        -- Kill the breakers if any of them got locked and is active
+        -- TODO: I already looked, but would be neat to find some way of tripping specific breakers instead
+        local power_control = FindWithErrorHint("powerControl_C")
+        for _, data in pairs(ITEM_TO_BREAKER) do
+            if LockedBreakers[data[1]] and power_control[data[5]] then
+                -- Calling the solar function doesn't play the solar event sound
+                power_control:solar()
+                break
+            end
         end
     end
 
@@ -200,12 +197,12 @@ function connect(_server, _slot, _password)
                 else
                     local player = AP:get_player_alias(info.player)
                     ScoutedLocations[info.location] = { ["item"] = item, ["player"] = player }
-                    if info.location == looking_at_location then
+                    if info.location == LookingAtLocation then
                         local ui = FindFirstOf("ui_UI_C")
                         if ui:IsValid() then
                             ui.text_hoverItemName:SetText(FText("[AP] " .. item .. " for " .. player))
                         end
-                        looking_at_location = -1
+                        LookingAtLocation = -1
                     end
                     if array_contains(LocationsToCheck, info.location) then
                         ShowAchievementPopup(1, item .. " for " .. player, 1, 1)
@@ -307,9 +304,9 @@ function connect(_server, _slot, _password)
     AP:set_set_reply_handler(on_set_reply)
 end
 
-function ConnectToAP(host, Slot, Password)
+function ConnectToAP(host, slot, password)
     ExecuteAsync(function()
-        connect(host, Slot, Password)
+        connect(host, slot, password)
     end)
 
     LoopAsync(200, function()
@@ -339,11 +336,20 @@ end
 function disconnect()
     if AP == nil then return end
     CheckedLocations = {}
+    Server = nil
+    Options = nil
+    SlotData = nil
+    Completed = false
+    Slot = nil
+    Password = nil
+    DeathLinkEnabled = false
     ItemList = {}
+    LatestDay = 0
     AP = nil
     HaveDays = 0
-    sold_garbage_bags = 0
     DeathLinkEnabled = false
+    Save:Reset()
+    Save:LoadNotebookData()
     for k, _ in pairs(LockedBreakers) do LockedBreakers[k] = false end
     collectgarbage("collect")
     AddHint("Successfully Disconnected.\nHave a good day!", HintType.Warning)
@@ -360,7 +366,7 @@ end
 
 function GetAPLocationNameFromID(location_id)
     if AP == nil then return nil end
-    return AP:get_location_name(location_id, nil)
+    return string.toutf8(AP:get_location_name(location_id, nil))
 end
 
 function GetAPItemIDFromName(item_name)
@@ -370,7 +376,7 @@ end
 
 function GetAPItemNameFromID(item_id)
     if AP == nil then return nil end
-    return AP:get_item_name(item_id, nil)
+    return string.toutf8(AP:get_item_name(item_id, nil))
 end
 
 function ScoutLocationByName(location_name)

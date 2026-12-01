@@ -167,6 +167,16 @@ for k,_ in pairs(ITEM_TO_BREAKER) do
     AUTO_MAP[k] = { hint = HintType.Thought, run = function() UnlockBreaker(k) end, replay = true }
 end
 
+function GiveGasCan(amount)
+    local pawn = GetPawn()
+    local blueprint = SpawnSomething("/Game/objects/prop_gascan.prop_gascan_C")
+    if pawn:IsValid() and blueprint:IsValid() then
+        blueprint.Key = FName("APItem")
+        blueprint.Amount = amount
+        pawn:putObjectInventory2(blueprint, false, {})
+    end
+end
+
 COMPLEX_ITEM_MAP = {
     ["Progressive Sleeping Bag"] = function()
         local i = 0
@@ -235,7 +245,16 @@ COMPLEX_ITEM_MAP = {
             blueprint.Key = FName("APItem")
             pawn:putObjectInventory2(blueprint, false, {})
         end
-    end
+    end,
+    ["Gas Can"] = function() GiveGasCan(100) end,
+    ["Gas Can (100)"] = function() GiveGasCan(100) end,
+    ["Gas Can (25)"] = function() GiveGasCan(25) end,
+    ["Gas Can (10)"] = function() GiveGasCan(10) end,
+    ["Gas Can (8)"] = function() GiveGasCan(8) end,
+    ["Gas Can (5)"] = function() GiveGasCan(5) end,
+    ["Gas Can (2)"] = function() GiveGasCan(2) end,
+    ["Gas Can (1)"] = function() GiveGasCan(1) end,
+    ["Miniature Gas Can"] = function() GiveGasCan(256) end
 }
 
 ITEM_MAP = {}

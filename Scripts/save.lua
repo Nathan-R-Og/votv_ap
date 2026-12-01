@@ -1,16 +1,19 @@
-local Save = {
-    ap_notebook = nil,
-    received_items = 0,
-    sold_garbage_bags = 0,
-    CheckedLocationNames = {},
-    skip_claimed = {},
-    pending_fuse_blowouts = 0,
-    daily_tasks_done = 0,
-    sold_signals = {0, 0, 0, 0},
-    servers_repaired = 0,
-    transformers_repaired = 0,
-    fuses_replaced = 0
-}
+local Save = {}
+
+function Save:Reset()
+    self.ap_notebook = nil
+    self.received_items = 0
+    self.sold_garbage_bags = 0
+    self.checked_location_names = {}
+    self.skip_claimed = {}
+    self.pending_fuse_blowouts = 0
+    self.daily_tasks_done = 0
+    self.sold_signals = {0, 0, 0, 0}
+    self.servers_repaired = 0
+    self.transformers_repaired = 0
+    self.fuses_replaced = 0
+end
+Save:Reset()
 
 function Save:GetAPNotebook()
     if self.ap_notebook == nil then
@@ -56,178 +59,186 @@ function Save:LoadNotebookData()
             table.insert(tokens, token)
         end
         if #tokens >= 3 and #tokens[1] > 0 and #tokens[2] > 0 then
-            ConnectToAP(tokens[1], tokens[2], tokens[3])
-        else
-            AddHint("An AP save was detected but the connection info seems to be invalid. Please reconnect manually", HintType.Warning)
+            Server = tokens[1]
+            Slot = tokens[2]
+            Password = tokens[3]
         end
 
-        received_items = tonumber(ap_notebook.Text[2]:ToString()) or 0
-        sold_garbage_bags = tonumber(ap_notebook.Text[3]:ToString()) or 0
-        CheckedLocationNames = {}
+        self.received_items = tonumber(ap_notebook.Text[2]:ToString()) or 0
+        self.sold_garbage_bags = tonumber(ap_notebook.Text[3]:ToString()) or 0
+        self.checked_location_names = {}
         for name in string.gmatch(ap_notebook.Text[4]:ToString() or "", "[^,]+") do
-            table.insert(CheckedLocationNames, name)
+            table.insert(self.checked_location_names, name)
         end
-        skip_claimed = {}
+        self.skip_claimed = {}
         for name in string.gmatch(ap_notebook.Text[5]:ToString() or "", "[^,]+") do
-            table.insert(skip_claimed, name)
+            table.insert(self.skip_claimed, name)
         end
-        pending_fuse_blowouts = tonumber(ap_notebook.Text[6]:ToString()) or 0
-        daily_tasks_done = tonumber(ap_notebook.Text[7]:ToString()) or 0
-        sold_signals = {}
+        self.pending_fuse_blowouts = tonumber(ap_notebook.Text[6]:ToString()) or 0
+        self.daily_tasks_done = tonumber(ap_notebook.Text[7]:ToString()) or 0
+        self.sold_signals = {}
         for val in string.gmatch(ap_notebook.Text[8]:ToString() or "", "[^,]+") do
-            table.insert(sold_signals, tonumber(val))
+            table.insert(self.sold_signals, tonumber(val))
         end
-        servers_repaired = tonumber(ap_notebook.Text[9]:ToString()) or 0
-        transformers_repaired = tonumber(ap_notebook.Text[10]:ToString()) or 0
-        fuses_replaced = tonumber(ap_notebook.Text[11]:ToString()) or 0
+        self.servers_repaired = tonumber(ap_notebook.Text[9]:ToString()) or 0
+        self.transformers_repaired = tonumber(ap_notebook.Text[10]:ToString()) or 0
+        self.fuses_replaced = tonumber(ap_notebook.Text[11]:ToString()) or 0
     end
 end
 
-function Save:SaveDataToNotebook()
+function Save:SaveDataToNotebook(attempt)
+    if not AP then
+        print("Preventing save while disconnected")
+        return
+    end
+    if attempt and attempt >= 3 then
+        AddHint("AP save failed in 3 tries", HintType.Error)
+        return
+    end
     local ap_notebook = self:GetAPNotebook()
     if ap_notebook and ap_notebook:IsValid() then
         ap_notebook.Text[1] = FString(Server .. "," .. Slot .. "," .. Password)
-        ap_notebook.Text[2] = FString(tostring(received_items))
-        ap_notebook.Text[3] = FString(tostring(sold_garbage_bags))
-        ap_notebook.Text[4] = FString(table.concat(CheckedLocationNames, ","))
-        ap_notebook.Text[5] = FString(table.concat(skip_claimed, ","))
-        ap_notebook.Text[6] = FString(tostring(pending_fuse_blowouts))
-        ap_notebook.Text[7] = FString(tostring(daily_tasks_done))
-        ap_notebook.Text[8] = FString(table.concat(sold_signals, ","))
-        ap_notebook.Text[9] = FString(tostring(servers_repaired))
-        ap_notebook.Text[10] = FString(tostring(transformers_repaired))
-        ap_notebook.Text[11] = FString(tostring(fuses_replaced))
+        ap_notebook.Text[2] = FString(tostring(self.received_items))
+        ap_notebook.Text[3] = FString(tostring(self.sold_garbage_bags))
+        ap_notebook.Text[4] = FString(table.concat(self.checked_location_names, ","))
+        ap_notebook.Text[5] = FString(table.concat(self.skip_claimed, ","))
+        ap_notebook.Text[6] = FString(tostring(self.pending_fuse_blowouts))
+        ap_notebook.Text[7] = FString(tostring(self.daily_tasks_done))
+        ap_notebook.Text[8] = FString(table.concat(self.sold_signals, ","))
+        ap_notebook.Text[9] = FString(tostring(self.servers_repaired))
+        ap_notebook.Text[10] = FString(tostring(self.transformers_repaired))
+        ap_notebook.Text[11] = FString(tostring(self.fuses_replaced))
         ap_notebook:upd()
     else
         AddHint("AP save failed. Retrying", HintType.Warning)
-        ExecuteWithDelay(function() self:SaveDataToNotebook() end, 1000)
+        ExecuteWithDelay(1000, function() self:SaveDataToNotebook((attempt or 0) + 1) end)
     end
 end
 
 function Save:GetRecievedItems()
-    return received_items
+    return self.received_items
 end
 
 function Save:SetRecievedItems(val)
-    received_items = val
-    print("SAVE RECEIVED ITEMS IS NOW " .. tostring(received_items))
+    self.received_items = val
+    print("SAVE RECEIVED ITEMS IS NOW " .. tostring(self.received_items))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:GetSoldGarbageBags()
-    return sold_garbage_bags
+    return self.sold_garbage_bags
 end
 
 function Save:SetSoldGarbageBags(val)
-    sold_garbage_bags = val
-    print("SAVE SOLD TRASH BAGS IS NOW " .. tostring(sold_garbage_bags))
+    self.sold_garbage_bags = val
+    print("SAVE SOLD TRASH BAGS IS NOW " .. tostring(self.sold_garbage_bags))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:GetCheckedLocationNames()
-    return CheckedLocationNames
+    return self.checked_location_names
 end
 
 function Save:AddCheckedLocationName(val)
-    table.insert(CheckedLocationNames, val)
-    print("SAVE CHECKED LOCATIONS IS NOW " .. table.concat(CheckedLocationNames, ","))
+    table.insert(self.checked_location_names, val)
+    print("SAVE CHECKED LOCATIONS IS NOW " .. table.concat(self.checked_location_names, ","))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:WasSkipClaimed(val)
-    return array_contains(skip_claimed, val)
+    return array_contains(self.skip_claimed, val)
 end
 
 function Save:AddSkipClaimedItem(val)
-    table.insert(skip_claimed, val)
-    print("SAVE AUTO CLAIMED IS NOW " .. table.concat(skip_claimed, ","))
+    table.insert(self.skip_claimed, val)
+    print("SAVE AUTO CLAIMED IS NOW " .. table.concat(self.skip_claimed, ","))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:ShiftSkipClaimed()
-    table.remove(skip_claimed, 1)
-    print("SAVE AUTO CLAIMED IS NOW " .. table.concat(skip_claimed, ","))
+    table.remove(self.skip_claimed, 1)
+    print("SAVE AUTO CLAIMED IS NOW " .. table.concat(self.skip_claimed, ","))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:GetPendingFuseBlowouts()
-    return pending_fuse_blowouts
+    return self.pending_fuse_blowouts
 end
 
 function Save:SetPendingFuseBlowouts(val)
-    pending_fuse_blowouts = val
-    print("SAVE PENDING BLOWOUTS IS NOW " .. tostring(pending_fuse_blowouts))
+    self.pending_fuse_blowouts = val
+    print("SAVE PENDING BLOWOUTS IS NOW " .. tostring(self.pending_fuse_blowouts))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:GetDailyTasksDone()
-    return daily_tasks_done
+    return self.daily_tasks_done
 end
 
 function Save:SetDailyTasksDone(val)
-    daily_tasks_done = val
-    print("SAVE DAILY TASKS DONE IS NOW " .. tostring(daily_tasks_done))
+    self.daily_tasks_done = val
+    print("SAVE DAILY TASKS DONE IS NOW " .. tostring(self.daily_tasks_done))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:GetSoldSignals(level)
-    return sold_signals[level + 1]
+    return self.sold_signals[level + 1]
 end
 
 function Save:SetSoldSignals(level, val)
-    sold_signals[level + 1] = val
-    print("SAVE SOLD SIGNALS DONE IS NOW " .. table.concat(sold_signals, ","))
+    self.sold_signals[level + 1] = val
+    print("SAVE SOLD SIGNALS DONE IS NOW " .. table.concat(self.sold_signals, ","))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:GetAllSoldSignals()
-    return sold_signals
+    return self.sold_signals
 end
 
 function Save:SetAllSoldSignals(val)
-    sold_signals = val
-    print("SAVE SOLD SIGNALS DONE IS NOW " .. table.concat(sold_signals, ","))
+    self.sold_signals = val
+    print("SAVE SOLD SIGNALS DONE IS NOW " .. table.concat(self.sold_signals, ","))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:GetServersRepaired()
-    return servers_repaired
+    return self.servers_repaired
 end
 
 function Save:SetServersRepaired(val)
-    servers_repaired = val
-    print("SAVE SERVERS REPAIRED DONE IS NOW " .. tostring(servers_repaired))
+    self.servers_repaired = val
+    print("SAVE SERVERS REPAIRED DONE IS NOW " .. tostring(self.servers_repaired))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:GetTransformersRepaired()
-    return transformers_repaired
+    return self.transformers_repaired
 end
 
 function Save:SetTransformersRepaired(val)
-    transformers_repaired = val
-    print("SAVE TRANSFORMERS REPAIRED DONE IS NOW " .. tostring(transformers_repaired))
+    self.transformers_repaired = val
+    print("SAVE TRANSFORMERS REPAIRED DONE IS NOW " .. tostring(self.transformers_repaired))
     self:SaveDataToNotebook()
     return true
 end
 
 function Save:GetFusesReplaced()
-    return fuses_replaced
+    return self.fuses_replaced
 end
 
 function Save:SetFusesReplaced(val)
-    fuses_replaced = val
-    print("SAVE FUSES REPLACED DONE IS NOW " .. tostring(fuses_replaced))
+    self.fuses_replaced = val
+    print("SAVE FUSES REPLACED DONE IS NOW " .. tostring(self.fuses_replaced))
     self:SaveDataToNotebook()
     return true
 end

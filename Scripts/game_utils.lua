@@ -537,7 +537,7 @@ function LockDoors(item_names)
         if string.match(item, "^TR. Room Entrance$") then
             -- Transformer doors have generated keys, so we must use something else to get them
             local index = tonumber(item:sub(3,3))
-            for _, tr in ipairs(FindAllOf("generatorBuilding_C")) do
+            for _, tr in ipairs(FindAllOf("generatorBuilding_C") or {}) do
                 if tr.trNum == index - 1 then
                     if tr.door2.ChildActor.superClosed then
                         print("Door of TR" .. index .. " was already jammed")

@@ -1,28 +1,29 @@
-print("[MyLuaMod] Mod loaded\n")
+print("[VotVAP] Mod loaded\n")
 
 UEHelpers = require("UEHelpers")
+require("utf8conv")
 require("utils")
 require("game_utils")
 Save = require("save")
 require("archipelago")
 
 --last achieved day
-local LatestDay = 0
+LatestDay = 0
 
 --currently active task
-local TaskActive = false
+TaskActive = false
 
 --active fuse count
-local Fuses = {}
-local FuseDebt = {}
+Fuses = {}
+FuseDebt = {}
 
 --AP day items
 HaveDays = 0
 
-items_hint = ""
-items_hint_type = HintType.Info
+ItemsHint = ""
+ItemsHintType = HintType.Info
 
-looking_at_location = -1
+LookingAtLocation = -1
 
 local last_item_failed = false
 
@@ -39,7 +40,7 @@ function CheckAutoItem(i)
         end
         local auto_item = AUTO_MAP[item_name]
         if auto_item ~= nil then
-            items_hint = items_hint .. item_name .. " from " .. AP:get_player_alias(next_item.player) .. "\n"
+            ItemsHint = ItemsHint .. item_name .. " from " .. AP:get_player_alias(next_item.player) .. "\n"
             UpdateItemsHintType(auto_item.hint)
             auto_item.run()
             CheckShopAndControlsUnlock(item_name, true)
@@ -51,21 +52,21 @@ function CheckAutoItem(i)
 end
 
 function AppendItemsHint(msg, same_line)
-    if #items_hint == 0 then
-        items_hint = msg
+    if #ItemsHint == 0 then
+        ItemsHint = msg
     else
-        if not same_line then msg = "\n" .. msg end
-        items_hint = items_hint .. msg
+        if not same_line then ItemsHint = ItemsHint .. "\n" end
+        ItemsHint = ItemsHint .. msg
     end
 end
 
 function UpdateItemsHintType(hint_type)
     if (
         hint_type == HintType.Error
-        or hint_type == HintType.Warning and items_hint_type ~= HintType.Error
-        or hint_type == HintType.Thought and items_hint_type ~= HintType.Error and items_hint_type ~= HintType.Warning
+        or hint_type == HintType.Warning and ItemsHintType ~= HintType.Error
+        or hint_type == HintType.Thought and ItemsHintType ~= HintType.Error and ItemsHintType ~= HintType.Warning
     ) then
-        items_hint_type = hint_type
+        ItemsHintType = hint_type
     end
 end
 
@@ -81,21 +82,22 @@ function SendItemsHint()
     if item_count > 0 then
         local item = ItemList[Save:GetRecievedItems()+1]
         local item_name = GetAPItemNameFromID(item.item)
-        local player = AP:get_player_alias(item.player)
-        if #items_hint > 0 then
-            items_hint = items_hint .. "\n\n"
+        local player = string.toutf8(AP:get_player_alias(item.player))
+        if #ItemsHint > 0 then
+            ItemsHint = ItemsHint .. "\n\n"
         else
             UpdateItemsHintType(HintType.Warning)
         end
-        AddHint(items_hint .. "You have " .. tostring(item_count) .. " unclaimed item(s).\nNext item is " .. item_name .. " from " .. player .. "\nPress F9 to claim.", items_hint_type)
+        AddHint(ItemsHint .. "You have " .. tostring(item_count) .. " unclaimed item(s).\nNext item is " .. item_name .. " from " .. player .. "\nPress F9 to claim.", ItemsHintType)
     else
-        if #items_hint > 0 then
-            items_hint = items_hint .. "\n"
+        if #ItemsHint > 0 then
+            ItemsHint = ItemsHint .. "\n"
         end
-        AddHint(items_hint .. "You have recieved all items. Yay!", items_hint_type)
+        AddHint(ItemsHint .. "You have recieved all items. Yay!", ItemsHintType)
     end
-    items_hint = ""
-    items_hint_type = HintType.Info
+    print(ItemsHint)
+    ItemsHint = ""
+    ItemsHintType = HintType.Info
 end
 
 function GetNextItem()
@@ -104,7 +106,7 @@ function GetNextItem()
         local item = ItemList[i+1]
         if item.index >= i then
             local item_name = GetAPItemNameFromID(item.item)
-            local player = AP:get_player_alias(item.player)
+            local player = string.toutf8(AP:get_player_alias(item.player))
             AppendItemsHint(item_name .. " from " .. player, false)
             local complex_item = COMPLEX_ITEM_MAP[item_name]
             if complex_item then
@@ -294,7 +296,7 @@ function RegisterAllHooks()
                 elseif missing then
                     DisplayName:set(FText("[AP] Scouting..."))
                     ScoutLocationByName(location)
-                    looking_at_location = id
+                    LookingAtLocation = id
                 end
             end
         end
@@ -306,10 +308,13 @@ function RegisterAllHooks()
         drone_at_base = true
     end)
     RegisterUniqueHook("/Game/objects/drone.drone_C:triggerFly", function(self, console)
+        if not AP then return end
         print("Drone has begun flight")
         if not drone_at_base then return end
         drone_at_base = false
         print("Drone was at base")
+        if not self:get().hasSack then return end
+        print("Drone has sack")
         CheckDailyTask()
 
         local save_slot = GetSaveSlot()
@@ -359,15 +364,18 @@ function RegisterAllHooks()
         end
     end)
     RegisterUniqueHook("/Game/objects/droneSellLocation.droneSellLocation_C:sell", function(self, Points, responseEmail, checked, soldAmountSig, sellList)
+        if not AP then return end
         CheckDailyTask()
     end)
 
     RegisterUniqueHook("/Game/objects/serverBox.serverBox_C:fix", function(self)
+        if not AP then return end
         local servers = Save:GetServersRepaired() + 1
         SendLocation("Repair Server " .. servers)
         Save:SetServersRepaired(servers)
     end)
     RegisterUniqueHook("/Game/objects/misc/coordRadarDish.coordRadarDish_C:updFuses", function(self)
+        if not AP then return end
         local increase = CheckFuseHealth(self:get().ID, self:get())
         local pending = Save:GetPendingFuseBlowouts()
         if increase < 0 and pending > 0 then
@@ -381,6 +389,7 @@ function RegisterAllHooks()
         Save:SetFusesReplaced(fuses)
     end)
     RegisterUniqueHook("/Game/objects/radiotower.radiotower_C:updFuses", function(self)
+        if not AP then return end
         local increase = CheckFuseHealth(3, self:get())
         local pending = Save:GetPendingFuseBlowouts()
         if increase < 0 and pending > 0 then
@@ -396,6 +405,7 @@ function RegisterAllHooks()
 
     local generator_cycles = {}
     RegisterUniqueHook("/Game/objects/generator.generator_C:player_use", function(self)
+        if not AP then return end
         local index = self:get().Index
         local cycle = self:get().cycle
         if generator_cycles[index] ~= nil and generator_cycles[index] < 100 and cycle == 100 then
@@ -462,7 +472,7 @@ function RegisterAllHooks()
 
     -- Day Looping
     RegisterUniqueHook("/Game/objects/misc/daynightCycle.daynightCycle_C:ReceiveTick", function(self, DeltaSeconds)
-        if AP == nil then return end
+        if not AP then return end
         local save_slot = GetSaveSlot()
         local danc = GetDNC()
         if danc:IsValid() and save_slot ~= nil then
@@ -489,14 +499,14 @@ function RegisterAllHooks()
     for cls, goal in pairs(CREATED_GOALS) do
         print("Setting up goal check for " .. cls)
         NotifyUniqueOnNewObject(cls, function(self)
-            if AP == nil or Completed then return end
+            if not AP or Completed then return end
             if goal == Options.Objective then
                 ReachGoal()
             end
         end)
     end
     RegisterUniqueHook("/Game/objects/warpbox.warpbox_C:player_use", function(self)
-        if AP == nil or Completed then return end
+        if not AP or Completed then return end
         if Options.Objective ~= 5 then return end
         for index=1,9 do
             local has_tile = self:get().tiles[index]
@@ -509,7 +519,7 @@ function RegisterAllHooks()
 
     RegisterUniqueHook("/Game/main/mainGamemode.mainGamemode_C:setPower", function(self, active_calc, active_downl, active_coords, active_play, active_light)
         local gamemode = GetGameMode()
-        if gamemode:IsValid() then
+        if gamemode:IsValid() and AP then
             if active_calc:get() and LockedBreakers.calculations then gamemode.eventer.event_solar:runTrigger(gamemode, 0) end
             if active_downl:get() and LockedBreakers.download then gamemode.eventer.event_solar:runTrigger(gamemode, 0) end
             if active_coords:get() and LockedBreakers.coordinates then gamemode.eventer.event_solar:runTrigger(gamemode, 0) end
@@ -537,7 +547,9 @@ function RegisterAllHooks()
     -- end)
 
     CheckDailyTask()
-    local radiotower = FindFirstOf("radiotower_C")
+    -- FindFirstOf finds another radio tower that isn't the correct one, for some reason
+    local static_radio = StaticFindObject("/Game/objects/radiotower.radiotower_C")
+    local radiotower = FindObject(static_radio, GetWorld(), "radiotower", true)
     CheckFuseHealth(3, radiotower)
     local coord_radars = FindAllOf("coordRadarDish_C")
     for _, radar in ipairs(coord_radars or {}) do
@@ -550,14 +562,21 @@ function RegisterAllHooks()
         drone_at_base = drone.flyingType == 1
     end
 
-    Save:LoadNotebookData()
+    ExecuteWithDelay(3000, function()
+        Save:LoadNotebookData()
+        if Server and Slot and Password then
+            ConnectToAP(Server, Slot, Password)
+        else
+            AddHint("An AP save was detected but the connection info seems to be invalid. Please reconnect manually", HintType.Warning)
+        end
+    end)
     LoopAsync(30000, function()
         if AP then return true end
         local gamemode = GetGameMode()
         if gamemode then
             -- Only run this on the actual map
             if gamemode.isMainMenu then
-                print("On main menu")
+                print("Cancelling reminder: on main menu")
                 return true
             end
         end
@@ -583,9 +602,12 @@ RegisterKeyBind(Key.F7, function()
         else
             AddHint("No notebook", HintType.Warning)
         end
-        -- AppendItemsHint("A", false)
-        -- AppendItemsHint("B", false)
-        -- AppendItemsHint("C", false)
+        -- MakePlayerEatShit(9999)
+        -- AppendItemsHint("A" .. " from " .. "AA", false)
+        -- AppendItemsHint(" (ABC)", true)
+        -- AppendItemsHint(" (DEF)", true)
+        -- AppendItemsHint("B" .. " from " .. "BB", false)
+        -- AppendItemsHint("C" .. " from " .. "CC", false)
         -- SendItemsHint()
         -- print(GetGameMode().isMainMenu)
         -- print(GetGameMode():GetFullName())
@@ -629,6 +651,7 @@ RegisterUniqueHook("/Script/Engine.PlayerController:ClientRestart", function(sel
 
     RegisterUniqueHook("/Game/main/mainGamemode.mainGamemode_C:Load Primitives", function(self, in_canLoad, in_isSubData, in_loadingSubLevel)
         if not in_loadingSubLevel:get() then
+            print("Running init")
             RegisterAllHooks()
         else
             print("In sub level")
